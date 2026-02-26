@@ -1,0 +1,16 @@
+#!/usr/bin/env zsh
+# x4c - X4 Base-N Compression Wrapper
+# Usage: ./x4c compress <file> [output]
+#        ./x4c decompress <file.x4> [output]
+
+ACTION=$1
+INPUT=$2
+OUTPUT=$3
+
+if [[ -z "$ACTION" || -z "$INPUT" ]]; then
+    echo "Usage: ./x4c <compress|decompress> <input_file> [output_file]"
+    exit 1
+fi
+
+# We use a python backend for the arbitrary-precision integer math
+python3 "x4_core.py" "$ACTION" "$INPUT" "$OUTPUT"

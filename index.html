@@ -276,7 +276,8 @@
         </div>
         <div class="form-group" style="flex-direction: row;">
           <button class="btn" id="btnCompDL" disabled>Compress & DL <div class="spinner"></div></button>
-          <button class="btn secondary" id="btnCompIDB" disabled>Save purely to DB <div class="spinner"></div></button>
+          <button class="btn secondary" id="btnCompIDB" disabled>Compress & Save to DB <div class="spinner"></div>
+          </button>
         </div>
       </div>
 
@@ -307,6 +308,15 @@
       <div class="log-box" id="logBox">
         Welcome to X4 Web Compressor.<br>
         Initializing database...
+      </div>
+    </div>
+
+    <!-- DB Files List -->
+    <div class="glass-panel" style="padding: 1.5rem; margin-top: -1rem; margin-bottom: 2rem;">
+      <h2 style="margin-bottom: 1rem; font-size: 1.2rem;">Saved Compressed Files</h2>
+      <div id="dbFilesList"
+        style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 300px; overflow-y: auto;">
+        <div style="color: var(--text-muted); font-size: 0.9rem;">Loading...</div>
       </div>
     </div>
   </div>
@@ -377,7 +387,10 @@
         };
         req.onsuccess = e => {
           db = e.target.result;
-          loadDictionary().then(resolve);
+          loadDictionary().then(() => {
+            refreshFilesList();
+            resolve();
+          });
         };
         req.onerror = e => reject(e);
       });
@@ -416,39 +429,112 @@
     }
 
     // Save compressed file explicitly to DB
-    function saveFileToDB(name, data) {
+    function saveFileToDB(name, data, origSize, encSize) {
       return new Promise((resolve, reject) => {
         const txn = db.transaction("files", "readwrite");
         const store = txn.objectStore("files");
-        const req = store.put({ name, data, date: Date.now() });
-        req.onsuccess = () => resolve();
+        const req = store.put({ name, data, origSize, encSize, date: Date.now() });
+        req.onsuccess = () => {
+          refreshFilesList();
+          resolve();
+        };
         req.onerror = e => reject(e);
       });
     }
 
+    // Load and render saved files
+    function refreshFilesList() {
+      const listEl = document.getElementById("dbFilesList");
+      if (!listEl) return;
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const files = req.result;
+        if (files.length === 0) {
+          listEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem;">No files saved yet.</div>';
+          return;
+        }
+        files.sort((a, b) => b.date - a.date);
+        listEl.innerHTML = "";
+        files.forEach(f => {
+          const ratio = f.encSize && f.origSize ? ((f.encSize / f.origSize) * 100).toFixed(2) : "?";
+          const row = document.createElement("div");
+          row.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 0.8rem; border-radius: 8px;";
+
+          row.innerHTML = `
+            <div style="display:flex; flex-direction: column; overflow: hidden; padding-right: 1rem;">
+              <strong style="color:var(--text); word-break: break-all;">${f.name}</strong>
+              <small style="color:var(--primary)">${f.origSize || '?'}b -> ${f.encSize || '?'}b (${ratio}%)</small>
+            </div>
+            <div style="display:flex; gap: 0.5rem; flex-shrink: 0;">
+              <button class="btn secondary" style="width:auto; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="downloadDBFile('${f.name}')">Download</button>
+              <button class="btn secondary" style="width:auto; padding:0.4rem 0.8rem; font-size:0.8rem; border-color:#ff5252; color:#ff5252;" onclick="deleteDBFile('${f.name}')">Delete</button>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      };
+    }
+
+    window.downloadDBFile = function (name) {
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.get(name);
+      req.onsuccess = () => {
+        if (req.result) {
+          const blob = new Blob([req.result.data], { type: "application/octet-stream" });
+          downloadBlob(blob, name);
+        }
+      };
+    };
+
+    window.deleteDBFile = function (name) {
+      if (!confirm(`Are you sure you want to delete ${name} from your local database?`)) return;
+
+      const txn = db.transaction("files", "readwrite");
+      const store = txn.objectStore("files");
+      const req = store.delete(name);
+      req.onsuccess = () => {
+        log(`Deleted ${name} from IndexedDB.`);
+        refreshFilesList();
+      };
+    };
+
+    window.downloadDBFile = function (name) {
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.get(name);
+      req.onsuccess = () => {
+        if (req.result) {
+          const blob = new Blob([req.result.data], { type: "application/octet-stream" });
+          downloadBlob(blob, name);
+        }
+      };
+    };
+
     // ----------------------------------------------------
-    // CORE ALGORITHM
+    // CORE ALGORITHM (Flat Uint32 Array)
     // ----------------------------------------------------
     /**
-     * Encodes a file using the uniform JS dictionary logic
      * Output Format (.x4):
      * [0-3] Magic "X4CP"
      * [4-7] numBlocks (Uint32 BE)
      * [8]   fileName length (Uint8) (L)
      * [9..9+L-1] fileName (UTF-8)
      * [9+L..9+L+numBlocks-1] blockMap (Uint8 sizes)
-     * [9+L+numBlocks..] indices (Uint32 BE)
+     * [9+L+numBlocks..] Indices (Uint32 BE arrays)
      */
     async function encodeFile(fileData, fileName) {
       const t0 = performance.now();
       let blockMap = [];
-      let indices = [];
       let newDictEntries = [];
+      let indices = [];
 
       let i = 0;
       let dataLen = fileData.length;
 
-      // Core Compression Loop
+      // 1. Pass: Build dictionary & encode to Uint32 map sequentially
       while (i < dataLen) {
         let blockSize = Math.min(MAX_BLOCK_SIZE, dataLen - i);
         let block = fileData.subarray(i, i + blockSize);
@@ -460,8 +546,8 @@
           invDictionaryMap.set(idx, block);
           newDictEntries.push({ hex: hex, index: idx });
         }
-        let idx = dictionaryMap.get(hex);
 
+        let idx = dictionaryMap.get(hex);
         indices.push(idx);
         blockMap.push(blockSize);
         i += blockSize;
@@ -479,8 +565,10 @@
       const nameLen = Math.min(nameBytes.length, 255);
 
       const numBlocks = blockMap.length;
-      // Calc total size
-      const outSize = 9 + nameLen + numBlocks + (numBlocks * 4);
+
+      // Calculate total byte size: 8 (magic+num) + 1 (len) + nameLen + N (sizes) + 4*N (indices)
+      const headerSize = 9 + nameLen + numBlocks;
+      const outSize = headerSize + (numBlocks * 4);
       const outBuf = new ArrayBuffer(outSize);
       const dataView = new DataView(outBuf);
       const out8 = new Uint8Array(outBuf);
@@ -489,7 +577,7 @@
       out8[0] = 88; out8[1] = 52; out8[2] = 67; out8[3] = 80;
 
       // Write NumBlocks
-      dataView.setUint32(4, numBlocks, false); // big endian
+      dataView.setUint32(4, numBlocks, false);
 
       // Write FileName
       out8[8] = nameLen;
@@ -497,12 +585,12 @@
 
       let offset = 9 + nameLen;
 
-      // Write blockMap
+      // Write block sizes
       for (let j = 0; j < numBlocks; j++) {
         out8[offset++] = blockMap[j];
       }
 
-      // Write indices
+      // Write packed 32-bit indices
       for (let j = 0; j < numBlocks; j++) {
         dataView.setUint32(offset, indices[j], false);
         offset += 4;
@@ -518,9 +606,13 @@
       document.getElementById("lastRatio").innerText = `${ratio}%`;
       document.getElementById("lastTime").innerText = elapsed;
 
-      log(`Encoded in ${elapsed}s | ${origSize}b -> ${encSize}b (${ratio}%)`);
+      log(`Linear Uint32 Encoded in ${elapsed}s | ${origSize}b -> ${encSize}b (${ratio}%)`);
 
-      return new Blob([outBuf], { type: "application/octet-stream" });
+      return {
+        blob: new Blob([outBuf], { type: "application/octet-stream" }),
+        origSize,
+        encSize
+      };
     }
 
     async function decodeFile(outBuf) {
@@ -536,19 +628,18 @@
       let numBlocks = dataView.getUint32(4, false);
       let nameLen = in8[8];
 
-      // Extract originally saved filename
+      // Extract original filename
       const nameBytes = in8.subarray(9, 9 + nameLen);
       const decoder = new TextDecoder();
       const originalName = decoder.decode(nameBytes);
 
-      let blockMapOffset = 9 + nameLen;
-      let indicesOffset = blockMapOffset + numBlocks;
+      let offset = 9 + nameLen;
 
-      // Read blockSizes and calculate target uncompressed length
+      // Read blockSizes
       let totalDecodedSize = 0;
       let blockSizes = new Uint8Array(numBlocks);
       for (let i = 0; i < numBlocks; i++) {
-        let bs = in8[blockMapOffset + i];
+        let bs = in8[offset++];
         blockSizes[i] = bs;
         totalDecodedSize += bs;
       }
@@ -556,21 +647,23 @@
       const decoded = new Uint8Array(totalDecodedSize);
       let decOffset = 0;
 
-      // Expand
-      for (let i = 0; i < numBlocks; i++) {
-        let idx = dataView.getUint32(indicesOffset + (i * 4), false);
+      // Reconstruct the file bytes by sequential dictionary chunk lookup
+      for (let j = 0; j < numBlocks; j++) {
+        let idx = dataView.getUint32(offset, false);
+        offset += 4;
+
         let block = invDictionaryMap.get(idx);
 
         if (!block) {
-          throw new Error(`CRITICAL ALGORITHM ERROR: Missing dictionary chunk (Index: ${idx}). This .x4 was encoded with a different dictionary state, or the current user cache was wiped!`);
+          throw new Error(`CRITICAL ALGORITHM ERROR: Missing dictionary chunk (Index: ${idx}).`);
         }
 
         decoded.set(block, decOffset);
-        decOffset += blockSizes[i];
+        decOffset += blockSizes[j];
       }
 
       const t1 = performance.now();
-      log(`Decoded in ${((t1 - t0) / 1000).toFixed(4)}s| Recovered ${totalDecodedSize}b. Apparent Original Name: ${originalName}`);
+      log(`Linear Uint32 Decoded in ${((t1 - t0) / 1000).toFixed(4)}s | Recovered ${totalDecodedSize}b. Original Name: ${originalName}`);
 
       return {
         blob: new Blob([decoded], { type: "application/octet-stream" }),
@@ -655,7 +748,7 @@
         // Small delay to let UI render the spinner
         setTimeout(async () => {
           try {
-            const blob = await encodeFile(data, file.name);
+            const { blob } = await encodeFile(data, file.name);
             downloadBlob(blob, file.name + ".x4");
           } catch (err) {
             log(`<span style="color:#ff5252">Error: ${err.message}</span>`);
@@ -677,9 +770,9 @@
 
         setTimeout(async () => {
           try {
-            const blob = await encodeFile(data, file.name);
+            const { blob, origSize, encSize } = await encodeFile(data, file.name);
             const arrayBuf = await blob.arrayBuffer();
-            await saveFileToDB(file.name + ".x4", arrayBuf);
+            await saveFileToDB(file.name + ".x4", arrayBuf, origSize, encSize);
             log(`Saved ${file.name}.x4 to IndexedDB successfully!`);
           } catch (err) {
             log(`<span style="color:#ff5252">Error: ${err.message}</span>`);

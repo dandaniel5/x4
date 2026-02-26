@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>X4 Compressor (Slogrithm)</title>
+  <style>
+    /* Vanilla CSS with rich aesthetics, glassmorphism, and neon accents */
+    :root {
+      --bg-grad: #000000;
+      --glass-bg: rgba(255, 255, 255, 0.03);
+      --glass-border: rgba(255, 255, 255, 0.15);
+      --primary: #ff0000;
+      --primary-hover: #cc0000;
+      --secondary: #ff0000;
+      --secondary-hover: #cc0000;
+      --text: #ffffff;
+      --text-muted: #aaaaaa;
+      --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-family);
+      background: var(--bg-grad);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem;
+      box-sizing: border-box;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    .header {
+      text-align: center;
+    }
+
+    .header h1 {
+      font-size: 2.5rem;
+      margin: 0 0 0.5rem 0;
+      background: var(--primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header p {
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .glass-panel:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    h2 {
+      margin-top: 0;
+      font-size: 1.5rem;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+
+    @media (max-width: 768px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    label {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .file-upload-lbl {
+      border: 2px dashed var(--glass-border);
+      border-radius: 12px;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      color: var(--primary);
+      font-weight: 500;
+    }
+
+    .file-upload-lbl:hover,
+    .file-upload-lbl.dragover {
+      border-color: var(--primary);
+      background: rgba(255, 0, 0, 0.05);
+      transform: scale(1.02);
+    }
+
+    .file-name {
+      margin-top: 0.5rem;
+      font-size: 0.85rem;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 0.8rem 1.5rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+    }
+
+    .btn:hover {
+      background: var(--primary-hover);
+      transform: scale(1.02);
+    }
+
+    .btn.secondary {
+      background: transparent;
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+
+    .btn.secondary:hover {
+      background: rgba(255, 0, 0, 0.1);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .stats-panel {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .stat-box {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 1rem;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .log-box {
+      background: #0a0a0a;
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: monospace;
+      font-size: 0.85rem;
+      height: 150px;
+      overflow-y: auto;
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: #ffffff;
+      animation: spin 1s ease-in-out infinite;
+      vertical-align: middle;
+      margin-left: 8px;
+      display: none;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+    <div class="header">
+      <h1>X4 Compressor</h1>
+      <p>JavaScript implementation of Slogrithm with universal IndexedDB dictionary</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-panel glass-panel">
+      <div class="stat-box">
+        <div class="stat-value" id="dictSize">0</div>
+        <div class="stat-label">Dictionary Entries</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value" id="lastRatio">-</div>
+        <div class="stat-label">Last Compression Ratio</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value" id="lastTime">-</div>
+        <div class="stat-label">Last Time (s)</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Compress Panel -->
+      <div class="glass-panel">
+        <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
+            <path d="M12 12v9"></path>
+            <path d="m8 17 4 4 4-4"></path>
+          </svg> Compress</h2>
+        <div class="form-group">
+          <label for="compressFile" class="file-upload-lbl" id="compLbl">
+            Click to select file to compress
+          </label>
+          <input type="file" id="compressFile">
+          <div class="file-name" id="compFileName"></div>
+        </div>
+        <div class="form-group" style="flex-direction: row;">
+          <button class="btn" id="btnCompDL" disabled>Compress & DL <div class="spinner"></div></button>
+          <button class="btn secondary" id="btnCompIDB" disabled>Compress & Save to DB <div class="spinner"></div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Decompress Panel -->
+      <div class="glass-panel">
+        <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
+            <path d="M12 12v9"></path>
+            <path d="m16 16-4-4-4 4"></path>
+          </svg> Decompress</h2>
+        <div class="form-group">
+          <label for="decompressFile" class="file-upload-lbl" id="decLbl">
+            Click to select .x4 file
+          </label>
+          <input type="file" id="decompressFile" accept=".x4">
+          <div class="file-name" id="decFileName"></div>
+        </div>
+        <div class="form-group">
+          <button class="btn" id="btnDecDL" disabled>Decompress & DL <div class="spinner"></div></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs -->
+    <div class="glass-panel" style="padding: 1.5rem;">
+      <h2 style="margin-bottom: 1rem; font-size: 1.2rem;">System Logs</h2>
+      <div class="log-box" id="logBox">
+        Welcome to X4 Web Compressor.<br>
+        Initializing database...
+      </div>
+    </div>
+
+    <!-- DB Files List -->
+    <div class="glass-panel" style="padding: 1.5rem; margin-top: -1rem; margin-bottom: 2rem;">
+      <h2 style="margin-bottom: 1rem; font-size: 1.2rem;">Saved Compressed Files</h2>
+      <div id="dbFilesList"
+        style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 300px; overflow-y: auto;">
+        <div style="color: var(--text-muted); font-size: 0.9rem;">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * X4 Slogrithm JS Implementation
+     */
+    const DB_NAME = "x4_compression";
+    const DB_VERSION = 1;
+    const MAX_BLOCK_SIZE = 64;
+
+    let db;
+    // Dictionary state
+    let dictionaryMap = new Map(); // hexString -> index (uint32)
+    let invDictionaryMap = new Map(); // index (uint32) -> Uint8Array
+
+    const logBox = document.getElementById("logBox");
+    const dictSizeEl = document.getElementById("dictSize");
+    const compFileInput = document.getElementById("compressFile");
+    const decFileInput = document.getElementById("decompressFile");
+    const compFileName = document.getElementById("compFileName");
+    const decFileName = document.getElementById("decFileName");
+
+    const btnCompDL = document.getElementById("btnCompDL");
+    const btnCompIDB = document.getElementById("btnCompIDB");
+    const btnDecDL = document.getElementById("btnDecDL");
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString();
+      logBox.innerHTML += `<br>[${String(time).split(' ')[0]}] ${msg}`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // ----------------------------------------------------
+    // UTILS
+    // ----------------------------------------------------
+    function toHex(buffer) {
+      let s = "";
+      for (let i = 0; i < buffer.length; i++) {
+        s += (buffer[i] < 16 ? "0" : "") + buffer[i].toString(16);
+      }
+      return s;
+    }
+
+    function fromHex(hex) {
+      let bytes = new Uint8Array(Math.ceil(hex.length / 2));
+      for (let i = 0; i < bytes.length; i++) {
+        bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+      }
+      return bytes;
+    }
+
+    // ----------------------------------------------------
+    // INDEXED DB / DICTIONARY
+    // ----------------------------------------------------
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = e => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains("dictionary")) {
+            idb.createObjectStore("dictionary", { keyPath: "hex" });
+          }
+          if (!idb.objectStoreNames.contains("files")) {
+            idb.createObjectStore("files", { keyPath: "name" });
+          }
+        };
+        req.onsuccess = e => {
+          db = e.target.result;
+          loadDictionary().then(() => {
+            refreshFilesList();
+            resolve();
+          });
+        };
+        req.onerror = e => reject(e);
+      });
+    }
+
+    function loadDictionary() {
+      return new Promise((resolve) => {
+        const txn = db.transaction("dictionary", "readonly");
+        const store = txn.objectStore("dictionary");
+        const req = store.getAll();
+        req.onsuccess = () => {
+          dictionaryMap.clear();
+          invDictionaryMap.clear();
+          req.result.forEach(item => {
+            dictionaryMap.set(item.hex, item.index);
+            invDictionaryMap.set(item.index, fromHex(item.hex));
+          });
+          dictSizeEl.innerText = dictionaryMap.size.toLocaleString();
+          log(`Loaded global dictionary: ${dictionaryMap.size} entries.`);
+          resolve();
+        };
+      });
+    }
+
+    function saveNewDictEntries(entries) {
+      return new Promise((resolve) => {
+        if (entries.length === 0) return resolve();
+        const txn = db.transaction("dictionary", "readwrite");
+        const store = txn.objectStore("dictionary");
+        entries.forEach(item => store.put(item));
+        txn.oncomplete = () => {
+          dictSizeEl.innerText = dictionaryMap.size.toLocaleString();
+          resolve();
+        };
+      });
+    }
+
+    // Save compressed file explicitly to DB
+    function saveFileToDB(name, data, origSize, encSize) {
+      return new Promise((resolve, reject) => {
+        const txn = db.transaction("files", "readwrite");
+        const store = txn.objectStore("files");
+        const req = store.put({ name, data, origSize, encSize, date: Date.now() });
+        req.onsuccess = () => {
+          refreshFilesList();
+          resolve();
+        };
+        req.onerror = e => reject(e);
+      });
+    }
+
+    // Load and render saved files
+    function refreshFilesList() {
+      const listEl = document.getElementById("dbFilesList");
+      if (!listEl) return;
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const files = req.result;
+        if (files.length === 0) {
+          listEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem;">No files saved yet.</div>';
+          return;
+        }
+        files.sort((a, b) => b.date - a.date);
+        listEl.innerHTML = "";
+        files.forEach(f => {
+          const ratio = f.encSize && f.origSize ? ((f.encSize / f.origSize) * 100).toFixed(2) : "?";
+          const row = document.createElement("div");
+          row.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 0.8rem; border-radius: 8px;";
+
+          row.innerHTML = `
+            <div style="display:flex; flex-direction: column; overflow: hidden; padding-right: 1rem;">
+              <strong style="color:var(--text); word-break: break-all;">${f.name}</strong>
+              <small style="color:var(--primary)">${f.origSize || '?'}b -> ${f.encSize || '?'}b (${ratio}%)</small>
+            </div>
+            <div style="display:flex; gap: 0.5rem; flex-shrink: 0;">
+              <button class="btn secondary" style="width:auto; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="downloadDBFile('${f.name}')">Download</button>
+              <button class="btn secondary" style="width:auto; padding:0.4rem 0.8rem; font-size:0.8rem; border-color:#ff5252; color:#ff5252;" onclick="deleteDBFile('${f.name}')">Delete</button>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      };
+    }
+
+    window.downloadDBFile = function (name) {
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.get(name);
+      req.onsuccess = () => {
+        if (req.result) {
+          const blob = new Blob([req.result.data], { type: "application/octet-stream" });
+          downloadBlob(blob, name);
+        }
+      };
+    };
+
+    window.deleteDBFile = function (name) {
+      if (!confirm(`Are you sure you want to delete ${name} from your local database?`)) return;
+
+      const txn = db.transaction("files", "readwrite");
+      const store = txn.objectStore("files");
+      const req = store.delete(name);
+      req.onsuccess = () => {
+        log(`Deleted ${name} from IndexedDB.`);
+        refreshFilesList();
+      };
+    };
+
+    window.downloadDBFile = function (name) {
+      const txn = db.transaction("files", "readonly");
+      const store = txn.objectStore("files");
+      const req = store.get(name);
+      req.onsuccess = () => {
+        if (req.result) {
+          const blob = new Blob([req.result.data], { type: "application/octet-stream" });
+          downloadBlob(blob, name);
+        }
+      };
+    };
+
+    // ----------------------------------------------------
+    // CORE ALGORITHM (Flat Uint32 Array)
+    // ----------------------------------------------------
+    /**
+     * Output Format (.x4):
+     * [0-3] Magic "X4CP"
+     * [4-7] numBlocks (Uint32 BE)
+     * [8]   fileName length (Uint8) (L)
+     * [9..9+L-1] fileName (UTF-8)
+     * [9+L..9+L+numBlocks-1] blockMap (Uint8 sizes)
+     * [9+L+numBlocks..] Indices (Uint32 BE arrays)
+     */
+    async function encodeFile(fileData, fileName) {
+      const t0 = performance.now();
+      let blockMap = [];
+      let newDictEntries = [];
+      let indices = [];
+
+      let i = 0;
+      let dataLen = fileData.length;
+
+      // 1. Pass: Build dictionary & encode to Uint32 map sequentially
+      while (i < dataLen) {
+        let blockSize = Math.min(MAX_BLOCK_SIZE, dataLen - i);
+        let block = fileData.subarray(i, i + blockSize);
+        let hex = toHex(block);
+
+        if (!dictionaryMap.has(hex)) {
+          let idx = dictionaryMap.size;
+          dictionaryMap.set(hex, idx);
+          invDictionaryMap.set(idx, block);
+          newDictEntries.push({ hex: hex, index: idx });
+        }
+
+        let idx = dictionaryMap.get(hex);
+        indices.push(idx);
+        blockMap.push(blockSize);
+        i += blockSize;
+      }
+
+      // Persist new entries to IDB
+      if (newDictEntries.length > 0) {
+        log(`Added ${newDictEntries.length} new entries to Dictionary.`);
+        await saveNewDictEntries(newDictEntries);
+      }
+
+      // Pack to binary .x4 
+      const encoder = new TextEncoder();
+      const nameBytes = encoder.encode(fileName);
+      const nameLen = Math.min(nameBytes.length, 255);
+
+      const numBlocks = blockMap.length;
+
+      // Calculate total byte size: 8 (magic+num) + 1 (len) + nameLen + N (sizes) + 4*N (indices)
+      const headerSize = 9 + nameLen + numBlocks;
+      const outSize = headerSize + (numBlocks * 4);
+      const outBuf = new ArrayBuffer(outSize);
+      const dataView = new DataView(outBuf);
+      const out8 = new Uint8Array(outBuf);
+
+      // Write Magic "X4CP"
+      out8[0] = 88; out8[1] = 52; out8[2] = 67; out8[3] = 80;
+
+      // Write NumBlocks
+      dataView.setUint32(4, numBlocks, false);
+
+      // Write FileName
+      out8[8] = nameLen;
+      out8.set(nameBytes.subarray(0, nameLen), 9);
+
+      let offset = 9 + nameLen;
+
+      // Write block sizes
+      for (let j = 0; j < numBlocks; j++) {
+        out8[offset++] = blockMap[j];
+      }
+
+      // Write packed 32-bit indices
+      for (let j = 0; j < numBlocks; j++) {
+        dataView.setUint32(offset, indices[j], false);
+        offset += 4;
+      }
+
+      const t1 = performance.now();
+      const elapsed = ((t1 - t0) / 1000).toFixed(4);
+
+      const origSize = fileData.length;
+      const encSize = outSize;
+      const ratio = ((encSize / origSize) * 100).toFixed(2);
+
+      document.getElementById("lastRatio").innerText = `${ratio}%`;
+      document.getElementById("lastTime").innerText = elapsed;
+
+      log(`Linear Uint32 Encoded in ${elapsed}s | ${origSize}b -> ${encSize}b (${ratio}%)`);
+
+      return {
+        blob: new Blob([outBuf], { type: "application/octet-stream" }),
+        origSize,
+        encSize
+      };
+    }
+
+    async function decodeFile(outBuf) {
+      const t0 = performance.now();
+      const dataView = new DataView(outBuf);
+      const in8 = new Uint8Array(outBuf);
+
+      // Validate
+      if (in8[0] !== 88 || in8[1] !== 52 || in8[2] !== 67 || in8[3] !== 80) {
+        throw new Error("Invalid format! Not an .x4 file.");
+      }
+
+      let numBlocks = dataView.getUint32(4, false);
+      let nameLen = in8[8];
+
+      // Extract original filename
+      const nameBytes = in8.subarray(9, 9 + nameLen);
+      const decoder = new TextDecoder();
+      const originalName = decoder.decode(nameBytes);
+
+      let offset = 9 + nameLen;
+
+      // Read blockSizes
+      let totalDecodedSize = 0;
+      let blockSizes = new Uint8Array(numBlocks);
+      for (let i = 0; i < numBlocks; i++) {
+        let bs = in8[offset++];
+        blockSizes[i] = bs;
+        totalDecodedSize += bs;
+      }
+
+      const decoded = new Uint8Array(totalDecodedSize);
+      let decOffset = 0;
+
+      // Reconstruct the file bytes by sequential dictionary chunk lookup
+      for (let j = 0; j < numBlocks; j++) {
+        let idx = dataView.getUint32(offset, false);
+        offset += 4;
+
+        let block = invDictionaryMap.get(idx);
+
+        if (!block) {
+          throw new Error(`CRITICAL ALGORITHM ERROR: Missing dictionary chunk (Index: ${idx}).`);
+        }
+
+        decoded.set(block, decOffset);
+        decOffset += blockSizes[j];
+      }
+
+      const t1 = performance.now();
+      log(`Linear Uint32 Decoded in ${((t1 - t0) / 1000).toFixed(4)}s | Recovered ${totalDecodedSize}b. Original Name: ${originalName}`);
+
+      return {
+        blob: new Blob([decoded], { type: "application/octet-stream" }),
+        name: originalName
+      };
+    }
+
+
+    // ----------------------------------------------------
+    // UI BINDINGS
+    // ----------------------------------------------------
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // Drag & Drop Setup
+    function setupDragAndDrop(labelEl, inputEl) {
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        labelEl.addEventListener(eventName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+        }, false);
+      });
+      ['dragenter', 'dragover'].forEach(eventName => {
+        labelEl.addEventListener(eventName, () => labelEl.classList.add('dragover'), false);
+      });
+      ['dragleave', 'drop'].forEach(eventName => {
+        labelEl.addEventListener(eventName, () => labelEl.classList.remove('dragover'), false);
+      });
+      labelEl.addEventListener('drop', e => {
+        if (e.dataTransfer.files.length > 0) {
+          inputEl.files = e.dataTransfer.files;
+          inputEl.dispatchEvent(new Event('change'));
+        }
+      }, false);
+    }
+
+    setupDragAndDrop(document.getElementById("compLbl"), compFileInput);
+    setupDragAndDrop(document.getElementById("decLbl"), decFileInput);
+
+    // Compress Input
+    compFileInput.addEventListener("change", (e) => {
+      if (e.target.files.length > 0) {
+        compFileName.innerText = e.target.files[0].name;
+        btnCompDL.disabled = false;
+        btnCompIDB.disabled = false;
+        document.getElementById("compLbl").style.borderColor = "var(--primary)";
+      }
+    });
+
+    // Decompress Input
+    decFileInput.addEventListener("change", (e) => {
+      if (e.target.files.length > 0) {
+        decFileName.innerText = e.target.files[0].name;
+        btnDecDL.disabled = false;
+        document.getElementById("decLbl").style.borderColor = "var(--primary)";
+      }
+    });
+
+    function toggleBtn(btn, loading) {
+      btn.disabled = loading;
+      btn.querySelector('.spinner').style.display = loading ? "inline-block" : "none";
+    }
+
+    // Actions
+    btnCompDL.addEventListener("click", async () => {
+      toggleBtn(btnCompDL, true);
+      try {
+        const file = compFileInput.files[0];
+        const data = new Uint8Array(await file.arrayBuffer());
+
+        log(`Started compressing ${file.name}...`);
+
+        // Small delay to let UI render the spinner
+        setTimeout(async () => {
+          try {
+            const { blob } = await encodeFile(data, file.name);
+            downloadBlob(blob, file.name + ".x4");
+          } catch (err) {
+            log(`<span style="color:#ff5252">Error: ${err.message}</span>`);
+          }
+          toggleBtn(btnCompDL, false);
+        }, 50);
+      } catch (err) {
+        toggleBtn(btnCompDL, false);
+      }
+    });
+
+    btnCompIDB.addEventListener("click", async () => {
+      toggleBtn(btnCompIDB, true);
+      try {
+        const file = compFileInput.files[0];
+        const data = new Uint8Array(await file.arrayBuffer());
+
+        log(`Started compressing AND saving to DB: ${file.name}...`);
+
+        setTimeout(async () => {
+          try {
+            const { blob, origSize, encSize } = await encodeFile(data, file.name);
+            const arrayBuf = await blob.arrayBuffer();
+            await saveFileToDB(file.name + ".x4", arrayBuf, origSize, encSize);
+            log(`Saved ${file.name}.x4 to IndexedDB successfully!`);
+          } catch (err) {
+            log(`<span style="color:#ff5252">Error: ${err.message}</span>`);
+          }
+          toggleBtn(btnCompIDB, false);
+        }, 50);
+      } catch (err) {
+        toggleBtn(btnCompIDB, false);
+      }
+    });
+
+    btnDecDL.addEventListener("click", async () => {
+      toggleBtn(btnDecDL, true);
+      try {
+        const file = decFileInput.files[0];
+        const arrayBuf = await file.arrayBuffer();
+
+        log(`Started decoding ${file.name}...`);
+
+        setTimeout(async () => {
+          try {
+            const result = await decodeFile(arrayBuf);
+            // Prevent download naming conflicts if original was same
+            let dlName = result.name;
+            if (!dlName) dlName = "decoded_file";
+            downloadBlob(result.blob, "decoded_" + dlName);
+          } catch (err) {
+            log(`<span style="color:#ff5252">Error: ${err.message}</span>`);
+          }
+          toggleBtn(btnDecDL, false);
+        }, 50);
+      } catch (err) {
+        toggleBtn(btnDecDL, false);
+      }
+    });
+
+    // INIT
+    initDB().then(() => {
+      log("Ready. Awaiting files.");
+    }).catch(err => {
+      log(`<span style="color:#ff5252">DB Error: ${err.message}</span>`);
+    });
+
+  </script>
+</body>
+
+</html>
